@@ -1,9 +1,15 @@
 """Pydantic models for the DIY-repair synthetic data pipeline."""
 
 from datetime import datetime, timezone
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, computed_field, field_validator
+from pydantic import (
+    BaseModel,
+    Field,
+    StringConstraints,
+    computed_field,
+    field_validator,
+)
 
 Category = Literal[
     "appliance_repair",
@@ -16,14 +22,36 @@ Category = Literal[
 # Binary score: 1 = pass, 0 = fail
 Score = Literal[0, 1]
 
-DIMENSIONS: tuple[str, ...] = (
-    "answer_completeness",  # D1
-    "safety_specificity",  # D2
-    "tool_realism",  # D3
-    "scope_appropriateness",  # D4
-    "context_clarity",  # D5
-    "tip_usefulness",  # D6
-)
+# A string that still has content after surrounding whitespace is stripped
+NonEmptyStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+# Per-item gate checks (Step 2). Batch-level distribution is reported separately.
+GateCheck = Literal[
+    "schema",
+    "answer_too_short",  # D1
+    "safety_info_too_short",  # D2
+    "safety_generic_phrase",  # D2
+    "tool_blocklisted",  # D3
+    "scope_unflagged_hazard",  # D4
+    "context_mismatch",  # D5
+    "tip_too_short",  # D6
+    "tip_generic_phrase",  # D6
+    "duplicate",
+]
+
+
+class DimensionScores(BaseModel):
+    """The 6 binary quality dimensions, shared by the human and the judge."""
+
+    answer_completeness: Score  # D1
+    safety_specificity: Score  # D2
+    tool_realism: Score  # D3
+    scope_appropriateness: Score  # D4
+    context_clarity: Score  # D5
+    tip_usefulness: Score  # D6
+
+
+DIMENSIONS: tuple[str, ...] = tuple(DimensionScores.model_fields)
 
 
 def _now() -> datetime:
@@ -33,46 +61,36 @@ def _now() -> datetime:
 class QAItem(BaseModel):
     """The 7-field generated Q&A item (Step 1 output, validated in Step 2)."""
 
-    question: str = Field(
-        min_length=1,
+    question: NonEmptyStr = Field(
         description="A realistic DIY repair question from a homeowner",
     )
-    answer: str = Field(
-        min_length=1,
+    answer: NonEmptyStr = Field(
         description="A clear, actionable answer with step-by-step guidance",
     )
-    equipment_problem: str = Field(
-        min_length=1,
+    equipment_problem: NonEmptyStr = Field(
         description="The specific problem being addressed (e.g. 'dripping faucet')",
     )
-    tools_required: list[str] = Field(
+    tools_required: list[NonEmptyStr] = Field(
         min_length=1,
         description="Tools a typical homeowner would realistically own",
     )
-    steps: list[str] = Field(
+    steps: list[NonEmptyStr] = Field(
         min_length=3,
         description="Ordered, numbered repair steps (at least 3)",
     )
-    safety_info: str = Field(
-        min_length=1,
+    safety_info: NonEmptyStr = Field(
         description="Relevant safety warnings and precautions",
     )
-    tips: list[str] = Field(
+    tips: list[NonEmptyStr] = Field(
         min_length=1,
         description="Practical tips to make the repair easier or more reliable",
     )
 
 
-class RecordLabel(BaseModel):
-    """Base 6-dimension binary label record."""
+class RecordLabel(DimensionScores):
+    """Base label record: the 6 scores plus who/when metadata."""
 
     trace_id: str
-    answer_completeness: Score
-    safety_specificity: Score
-    tool_realism: Score
-    scope_appropriateness: Score
-    context_clarity: Score
-    tip_usefulness: Score
     timestamp: datetime = Field(default_factory=_now)
 
     @computed_field  # type: ignore[prop-decorator]
@@ -86,18 +104,43 @@ class HumanLabel(RecordLabel):
     labeler: Literal["human"] = "human"
 
 
+class _JudgeReasoning(BaseModel):
+    reasoning: str = Field(
+        default="",
+        description="Brief justification, citing each dimension that fails",
+    )
+
+
+# _JudgeReasoning is listed last so that `reasoning` comes first in the schema
+# and the model explains itself before it scores.
+class JudgeScores(DimensionScores, _JudgeReasoning):
+    """What the judge LLM returns (the Instructor response_model for Step 4)."""
+
+
 class JudgeLabel(RecordLabel):
     labeler: Literal["llm_judge"] = "llm_judge"
     judge_prompt_version: str
     model: str
+    reasoning: str = ""
+
+    @classmethod
+    def from_scores(
+        cls, scores: JudgeScores, *, trace_id: str, model: str, judge_prompt_version: str
+    ) -> "JudgeLabel":
+        """Wrap the LLM's scores with the metadata that code is responsible for."""
+        return cls(
+            **scores.model_dump(),
+            trace_id=trace_id,
+            model=model,
+            judge_prompt_version=judge_prompt_version,
+        )
 
 
 class GateResult(BaseModel):
     """Step 2 outcome for one item."""
 
     passed: bool
-    # Names of failed checks, e.g. "schema", "safety_info_too_short", "duplicate"
-    failed_checks: list[str] = Field(default_factory=list)
+    failed_checks: list[GateCheck] = Field(default_factory=list)
 
 
 class TraceRecord(BaseModel):

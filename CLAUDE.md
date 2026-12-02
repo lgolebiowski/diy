@@ -27,8 +27,8 @@ Pipeline that generates synthetic DIY home-repair Q&A items with an LLM, gates t
 ## Conventions
 
 - Change data shapes in `models.py`, not inline in the notebook.
-- `DIMENSIONS` in `models.py` must stay in sync with the label fields.
-- `GENERATOR_MODEL` and `JUDGE_MODEL` are still `"TBD"` (LLM provider not chosen yet).
+- `DIMENSIONS` is derived from `DimensionScores`; add or rename dimensions there.
+- `GENERATOR_MODEL` and `JUDGE_MODEL` are still `"TBD"`. LLM provider is OpenRouter (key in `.env`).
 
 
 ## Full project spec
