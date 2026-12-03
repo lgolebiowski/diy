@@ -37,7 +37,7 @@ Step 6: Iteration Log entry for every prompt change (generator or judge) with hy
 A single per-item trace record is assembled across Steps 1–4 except human labeling (step 3) so any item's history — which prompt produced it, whether it cleared the gate, how the human labeled it, how the judge labeled it — can be audited end-to-end.
 
 Benchmark Dataset
-You are provided with a benchmark dataset available on Hugging Face: . This dataset contains 5,000 high-quality DIY repair Q&A items produced and curated by the course instructors.
+You are provided with a benchmark dataset available on Hugging Face: https://huggingface.co/datasets/dipenbhuva/home-diy-repair-qa. This dataset contains 5,000 high-quality DIY repair Q&A items produced and curated by the course instructors.
 Purpose: In this pipeline the benchmark is used only as a distribution reference in Step 2. The benchmark is uniformly balanced (1,000 items per category → 20% each) and this is the distribution threshold your generated set must match per category (within a small tolerance). The benchmark is not used for labeling — all labels (human and LLM-as-Judge) are applied to your generated items.
 What makes the benchmark dataset the standard:
 Every item has a substantial, narrative-style answer (typically 700–1,300 characters) that weaves together the tools, steps, safety warnings, and tips into a coherent response, not just a list of fields stitched together

@@ -1,0 +1,23 @@
+"""Settings shared by the notebook and the pipeline steps."""
+
+from pathlib import Path
+from typing import get_args
+
+from models import Category
+
+# LLM access through OpenRouter
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+GENERATOR_MODEL = "mistralai/mistral-small-2603"
+JUDGE_MODEL = "google/gemini-3.8-flash"
+GENERATOR_TEMPERATURE = 0.9
+JUDGE_TEMPERATURE = 0.0  # must be lower than the generator's
+
+# Dataset size: 12 per category, so >= 50 items can survive the Step 2 gate
+CATEGORIES: list[Category] = list(get_args(Category))
+ITEMS_PER_CATEGORY = 12
+N_ITEMS = ITEMS_PER_CATEGORY * len(CATEGORIES)
+
+# Paths are anchored to this file, so they work from any working directory
+ROOT = Path(__file__).resolve().parent
+DATA_DIR = ROOT / "data"
+VIZ_DIR = ROOT / "visualizations"

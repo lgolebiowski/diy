@@ -1,3 +1,19 @@
+You act as a senior AI Engineer that helps me building my dirst production grade task
+
+The main purpose is for me to learn and speed up the process with your help.
+
+If I ask to implement something, add small, easy to digest steps.
+
+Before making changes, inspect the relevant code and existing patterns.
+
+Prefer the repository's current conventions over introducing new abstractions, libraries, or architectural patterns.
+
+Keep changes narrowly scoped to the task. Do not refactor unrelated code, rename modules, upgrade dependencies, or change public APIs unless required.
+
+Do not invent APIs, environment variables, database fields, configuration, or existing behaviour. If something important cannot be verified from the repository, say so.
+
+If an ambiguity has a safe, conventional interpretation, make a reasonable choice and document it. If it affects architecture, security, data integrity, or public API behaviour, ask before proceeding.
+
 # DIY Repair Synthetic Data Pipeline
 
 Pipeline that generates synthetic DIY home-repair Q&A items with an LLM, gates them, labels them, and checks an LLM judge against human labels.
@@ -5,7 +21,10 @@ Pipeline that generates synthetic DIY home-repair Q&A items with an LLM, gates t
 ## Layout
 
 - `models.py` — Pydantic models (source of truth for all data shapes)
-- `pipeline.ipynb` — the pipeline notebook (config, generation, gate, labeling, judge)
+- `config.py` — settings (model IDs, temperatures, sizes, paths)
+- `llm.py` — Instructor client for OpenRouter (`python llm.py` makes one real test call)
+- `pipeline.ipynb` — the pipeline notebook
+- `docs/PLAN.md` — build plan, one small step at a time
 - `data/` — generated items and trace records
 - `visualizations/` — charts
 - `.venv/` — Python virtualenv
@@ -28,7 +47,7 @@ Pipeline that generates synthetic DIY home-repair Q&A items with an LLM, gates t
 
 - Change data shapes in `models.py`, not inline in the notebook.
 - `DIMENSIONS` is derived from `DimensionScores`; add or rename dimensions there.
-- `GENERATOR_MODEL` and `JUDGE_MODEL` are still `"TBD"`. LLM provider is OpenRouter (key in `.env`).
+- Settings are in `config.py`. LLM provider is OpenRouter (key in `.env`).
 
 
 ## Full project spec

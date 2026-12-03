@@ -1,0 +1,57 @@
+# Build plan
+
+## Decisions
+- Separate modules, one command per step. The notebook is only for exploring results.
+- LLM access through OpenRouter with Instructor.
+- Generator: `mistralai/mistral-small-2603`. Judge: `google/gemini-3.8-flash`.
+- Judge history lives on the record: `TraceRecord.llm_labels`, one per judge prompt version.
+
+## Step 1: generation, built in small steps
+Each step is reviewed and checked before the next one starts.
+
+| # | Adds | Check | Status |
+|---|---|---|---|
+| 1 | `config.py`: settings in one place | Notebook runs | Done |
+| 2 | `llm.py`: read the key, one Instructor call that returns a `QAItem` | One real item prints | Done |
+| 3 | `prompts.py`: baseline template and topics per category | Item matches its category | |
+| 4 | `storage.py`: build a `TraceRecord`, save and load JSONL | Saved record reloads | |
+| 5 | `generate.py`, `pipeline.py`: loop and `generate` / `show` commands | 5 items, one per category | |
+| 6 | Failures: invalid output vs API errors; `attempts` and `error` fields | Tested against a fake API | |
+| 7 | Safe re-runs: resume, never mix two setups in one run | Interrupted run completes | |
+| 8 | Baseline run of 60 items | At least 95% parse, all categories | |
+
+Design:
+- One call per item, one prompt template, filled with category and a rotating topic.
+- Records are saved to `data/<run>/traces.jsonl` as each item finishes.
+- Output that never validates is recorded with `item=None`. API failures are not recorded.
+
+## Rules that protect the final comparison
+- The baseline prompt stays plain, without deliberate weakening. It needs at least 15% failures.
+- The corrected run changes only the prompt: same generator model, same `QAItem` field descriptions.
+- Corrected failure rate must be at most a fifth of the baseline's.
+
+## Later steps
+Gate, judge, human labeling CLI, analysis and charts, then iteration (judge first, generator second).
+
+## Benchmark (measured)
+Source: https://huggingface.co/datasets/dipenbhuva/home-diy-repair-qa (train 4000 + eval 1000).
+
+| Measure | Value |
+|---|---|
+| Items per category | 1000 each (category names match `models.py`) |
+| Fail the `QAItem` schema | 0 |
+| Answer length, chars | 686 to 1295, median 989 |
+| `safety_info` length, chars | 88 to 193, median 130 |
+| Shortest tip per item, chars | 66 or more |
+| Steps per item | 5 or 6 |
+| Distinct normalized questions | 1141 of 5000 |
+
+Answers are self-contained: they repeat the tools, steps, tips and safety warning.
+Use the benchmark as the category distribution reference, not as a source of prompt text for the baseline.
+
+## Notes for the gate (Step 2)
+- Keep pre-check thresholds lenient. A D1 length check near the benchmark minimum would drop short answers before anyone labels them, hiding the failures the baseline should show.
+- `safety_info` of at least 80 characters (the spec's example) passes every benchmark item.
+
+## Open
+- Labeling rule for D1: judge the `answer` field alone (recommended, matches the benchmark) or the whole item.
