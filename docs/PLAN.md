@@ -13,7 +13,7 @@ Each step is reviewed and checked before the next one starts.
 |---|---|---|---|
 | 1 | `config.py`: settings in one place | Notebook runs | Done |
 | 2 | `llm.py`: read the key, one Instructor call that returns a `QAItem` | One real item prints | Done |
-| 3 | `prompts.py`: baseline template and topics per category | Item matches its category | |
+| 3 | `prompts.py`: baseline template and topics per category | Item matches its category | Done |
 | 4 | `storage.py`: build a `TraceRecord`, save and load JSONL | Saved record reloads | |
 | 5 | `generate.py`, `pipeline.py`: loop and `generate` / `show` commands | 5 items, one per category | |
 | 6 | Failures: invalid output vs API errors; `attempts` and `error` fields | Tested against a fake API | |
@@ -54,4 +54,5 @@ Use the benchmark as the category distribution reference, not as a source of pro
 - `safety_info` of at least 80 characters (the spec's example) passes every benchmark item.
 
 ## Open
+- Labeling rule for technically wrong instructions: none of the 6 dimensions names correctness. Seen in a test item that told the reader to wire a dimmer "white to white" as if replacing an ordinary switch. Proposed: fail D1.
 - Labeling rule for D1: judge the `answer` field alone (recommended, matches the benchmark) or the whole item.

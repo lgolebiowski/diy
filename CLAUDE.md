@@ -23,6 +23,7 @@ Pipeline that generates synthetic DIY home-repair Q&A items with an LLM, gates t
 - `models.py` — Pydantic models (source of truth for all data shapes)
 - `config.py` — settings (model IDs, temperatures, sizes, paths)
 - `llm.py` — Instructor client for OpenRouter (`python llm.py` makes one real test call)
+- `prompts.py` — generator prompt templates and topics
 - `pipeline.ipynb` — the pipeline notebook
 - `docs/PLAN.md` — build plan, one small step at a time
 - `data/` — generated items and trace records
@@ -48,6 +49,7 @@ Pipeline that generates synthetic DIY home-repair Q&A items with an LLM, gates t
 - Change data shapes in `models.py`, not inline in the notebook.
 - `DIMENSIONS` is derived from `DimensionScores`; add or rename dimensions there.
 - Settings are in `config.py`. LLM provider is OpenRouter (key in `.env`).
+- Never edit a prompt template that a run has used; add a new variant.
 
 
 ## Full project spec
