@@ -14,7 +14,7 @@ Each step is reviewed and checked before the next one starts.
 | 1 | `config.py`: settings in one place | Notebook runs | Done |
 | 2 | `llm.py`: read the key, one Instructor call that returns a `QAItem` | One real item prints | Done |
 | 3 | `prompts.py`: baseline template and topics per category | Item matches its category | Done |
-| 4 | `storage.py`: build a `TraceRecord`, save and load JSONL | Saved record reloads | |
+| 4 | `storage.py`: build a `TraceRecord`, save and load JSONL | Saved record reloads | Done |
 | 5 | `generate.py`, `pipeline.py`: loop and `generate` / `show` commands | 5 items, one per category | |
 | 6 | Failures: invalid output vs API errors; `attempts` and `error` fields | Tested against a fake API | |
 | 7 | Safe re-runs: resume, never mix two setups in one run | Interrupted run completes | |

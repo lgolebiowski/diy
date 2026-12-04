@@ -106,6 +106,9 @@ def build_messages(
     if variant not in GENERATOR_PROMPTS:
         available = ", ".join(GENERATOR_PROMPTS)
         raise ValueError(f"Unknown prompt variant '{variant}'. Available: {available}")
+    if category not in CATEGORY_TOPICS:
+        available = ", ".join(CATEGORY_TOPICS)
+        raise ValueError(f"Unknown category '{category}'. Available: {available}")
     template = GENERATOR_PROMPTS[variant]
     user_prompt = template["user"].format(
         category=category.replace("_", " "),
