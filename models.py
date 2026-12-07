@@ -9,6 +9,7 @@ from pydantic import (
     StringConstraints,
     computed_field,
     field_validator,
+    model_validator,
 )
 
 Category = Literal[
@@ -153,8 +154,16 @@ class TraceRecord(BaseModel):
     prompt_variant: str  # e.g. "baseline", "corrected_v1"
     generator_model: str
     generated_at: datetime
-    raw_response: str
-    item: QAItem | None = None  # None if the response failed schema validation
+    raw_response: str  # the last reply, also when it never became a valid item
+    item: QAItem | None = None  # None if the reply never became a valid item
+    attempts: int | None = Field(default=None, ge=1)  # LLM tries; None = not recorded
+    error: str | None = None  # why item is None
+
+    @model_validator(mode="after")
+    def _error_exactly_when_invalid(self) -> "TraceRecord":
+        if (self.item is None) != (self.error is not None):
+            raise ValueError("error must be set exactly when item is None")
+        return self
 
     # Step 2 - gate
     gate: GateResult | None = None

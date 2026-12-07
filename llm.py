@@ -16,7 +16,11 @@ def make_client() -> instructor.Instructor:
     api_key = os.getenv("OPENROUTER_API_KEY")
     if not api_key:
         raise SystemExit("OPENROUTER_API_KEY is empty. Add it to .env.")
-    openai_client = OpenAI(base_url=config.OPENROUTER_BASE_URL, api_key=api_key)
+    openai_client = OpenAI(
+        base_url=config.OPENROUTER_BASE_URL,
+        api_key=api_key,
+        timeout=config.REQUEST_TIMEOUT_SECONDS,
+    )
     # TOOLS mode: the response schema is sent as a tool the model must call
     return instructor.from_openai(openai_client, mode=instructor.Mode.TOOLS)
 

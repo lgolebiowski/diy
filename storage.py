@@ -1,5 +1,6 @@
 """Trace records on disk: one TraceRecord per line (JSON Lines), one file per run."""
 
+import re
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -11,6 +12,11 @@ from models import QAItem, TraceRecord
 
 
 def traces_path(run: str) -> Path:
+    # The name becomes a folder, so it must not be able to point outside data/
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", run):
+        raise ValueError(
+            f"Invalid run name '{run}'. Use only letters, digits, '_' and '-'."
+        )
     return config.DATA_DIR / run / "traces.jsonl"
 
 

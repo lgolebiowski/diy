@@ -25,6 +25,8 @@ Pipeline that generates synthetic DIY home-repair Q&A items with an LLM, gates t
 - `llm.py` — Instructor client for OpenRouter (`python llm.py` makes one real test call)
 - `prompts.py` — generator prompt templates and topics
 - `storage.py` — saves and loads trace records (JSON Lines)
+- `generate.py` — Step 1 loop
+- `pipeline.py` — command line (`generate` makes paid calls, `show` is free)
 - `pipeline.ipynb` — the pipeline notebook
 - `docs/PLAN.md` — build plan, one small step at a time
 - `data/` — generated items and trace records

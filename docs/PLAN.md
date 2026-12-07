@@ -15,8 +15,8 @@ Each step is reviewed and checked before the next one starts.
 | 2 | `llm.py`: read the key, one Instructor call that returns a `QAItem` | One real item prints | Done |
 | 3 | `prompts.py`: baseline template and topics per category | Item matches its category | Done |
 | 4 | `storage.py`: build a `TraceRecord`, save and load JSONL | Saved record reloads | Done |
-| 5 | `generate.py`, `pipeline.py`: loop and `generate` / `show` commands | 5 items, one per category | |
-| 6 | Failures: invalid output vs API errors; `attempts` and `error` fields | Tested against a fake API | |
+| 5 | `generate.py`, `pipeline.py`: loop and `generate` / `show` commands | 5 items, one per category | Done |
+| 6 | Failures: invalid output vs API errors; `attempts` and `error` fields | Tested against a fake API | Done |
 | 7 | Safe re-runs: resume, never mix two setups in one run | Interrupted run completes | |
 | 8 | Baseline run of 60 items | At least 95% parse, all categories | |
 
@@ -24,6 +24,8 @@ Design:
 - One call per item, one prompt template, filled with category and a rotating topic.
 - Records are saved to `data/<run>/traces.jsonl` as each item finishes.
 - Output that never validates is recorded with `item=None`. API failures are not recorded.
+- Invalid output means the model replied but not with a usable item (broken schema, bad JSON, no tool call, cut off). Anything else (bad key, server error, timeout, empty reply) is an API failure and stops the run. Step 7 makes a stopped run resumable.
+- `PARSE_RETRIES` (same for every run) lets Instructor ask again after invalid output. `attempts` keeps retries from hiding how often the first try fails.
 
 ## Rules that protect the final comparison
 - The baseline prompt stays plain, without deliberate weakening. It needs at least 15% failures.
