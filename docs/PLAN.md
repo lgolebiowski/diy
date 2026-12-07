@@ -76,7 +76,42 @@ Run `baseline`: 60 items, 12 per category, `baseline` prompt, 4.8 minutes, $0.02
 
 Schema validity is not the weak point, so the 15% baseline failure target has to come from the 6 quality dimensions.
 
-## Notes for the gate (Step 2)
+## Step 2: quality gate, built in small steps
 
-- Keep pre-check thresholds lenient. A D1 length check near the benchmark minimum would drop short answers before anyone labels them, hiding the failures the baseline should show.
-- `safety_info` of at least 80 characters (the spec's example) passes every benchmark item.
+Free code, no LLM calls, the same result on every run. It marks each item passed or dropped, then checks the batch. Only passed items go on to labeling and the judge.
+
+| #   | Adds                                                                                     | Check                                                                            | Status |
+| --- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ------ |
+| G1  | `GateReport` model in `models.py`, gate settings in `config.py`                          | Report saves and reloads, bad counts refused                                     | Done |
+| G2  | `gate.py`: per-item checks                                                               | Fake items each trigger exactly one check; baseline counts match the table below |        |
+| G3  | Duplicate detection (first copy stays)                                                   | Fake duplicates caught, baseline has none                                        |        |
+| G4  | Batch checks and the report: counts before and after the gate, pass rate, category share | Dropping 2 items from one category fails the share rule                          |        |
+| G5  | `pipeline.py gate --run NAME`: writes `gate` into each record plus `gate_report.json`    | Baseline run, same result on a re-run, a simulated crash leaves the file intact  |        |
+
+Decisions:
+
+- Gate results live in each record's `gate` field (the spec's single trace record per item). The file is rewritten safely: temporary file, then replace. The batch outcome goes to `data/<run>/gate_report.json`.
+- Every threshold is a setting in `config.py`, shared by all runs so baseline and corrected stay comparable.
+- The category share is measured on the items that pass the gate. The report also gives the counts before the gate.
+- Pass rate below `MIN_GATE_PASS_RATE` or a category below `MIN_CATEGORY_SHARE` fails the batch. The spec's response is to iterate the prompt or model and regenerate Step 1, and not to pass the batch to labeling.
+
+Per-item checks. Only the 80-character safety length, the phrase and tool block-lists and a tip length limit are the spec's examples. The rest are my choices, to cover all six dimensions.
+
+| Check                    | Dim | Rule                                                                         | Setting                       | Baseline drops |
+| ------------------------ | --- | ---------------------------------------------------------------------------- | ----------------------------- | -------------- |
+| `schema`                 |     | The item exists (invalid generations fail here)                              |                               | 0              |
+| `answer_too_short`       | D1  | Answer under 150 characters                                                  | `ANSWER_MIN_CHARS`            | 1              |
+| `safety_info_too_short`  | D2  | Under 80 characters (spec example)                                           | `SAFETY_MIN_CHARS`            | 0              |
+| `safety_generic_phrase`  | D2  | Generic phrases on their own, see below                                      | `GENERIC_REMAINDER_MIN_CHARS` | 0              |
+| `tool_blocklisted`       | D3  | A tool such as "professional-grade" or "trade-only" (spec examples)          |                               | 0              |
+| `scope_unflagged_hazard` | D4  | Names gas, panel or refrigerant work without saying to call a professional   |                               | 0              |
+| `context_mismatch`       | D5  | Answer shares no content word with `equipment_problem`                       |                               | 0              |
+| `tip_too_short`          | D6  | A tip under 40 characters                                                    | `TIP_MIN_CHARS`               | 0              |
+| `tip_generic_phrase`     | D6  | Every tip is only generic phrases                                            | `GENERIC_REMAINDER_MIN_CHARS` | 0              |
+| `duplicate`              |     | Same normalized question as an earlier item; a word-overlap rule is decided at G3 |                         | 0              |
+
+Generic phrases ("be careful", "use caution", "stay safe", "good luck") are a deliberate deviation from a literal block-list. They fail only when what remains after cutting them out is under `GENERIC_REMAINDER_MIN_CHARS`. A phrase inside a longer, specific warning passes, because the labels judge D2 on those items. A literal block-list would drop 4 good-looking baseline items and fail the category share.
+
+Expected baseline result: 1 item dropped (`plumbing_repair-11`, a 130-character answer), 59 of 60 pass, plumbing at 11 of 59 = 18.6%.
+
+Not in the spec, so for you to decide later: a plain export of the passed items as the "validated Q&A pairs" deliverable, and the labeling tool refusing to start when the batch failed.

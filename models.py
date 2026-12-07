@@ -1,7 +1,7 @@
 """Pydantic models for the DIY-repair synthetic data pipeline."""
 
 from datetime import datetime, timezone
-from typing import Annotated, Literal
+from typing import Annotated, Literal, get_args
 
 from pydantic import (
     BaseModel,
@@ -142,6 +142,60 @@ class GateResult(BaseModel):
 
     passed: bool
     failed_checks: list[GateCheck] = Field(default_factory=list)
+
+
+class GateReport(BaseModel):
+    """Step 2 outcome for a whole run, with the settings it was checked against."""
+
+    run: str
+    total: int = Field(ge=1)
+    passed: int = Field(ge=0)
+    dropped_by_check: dict[GateCheck, int]  # one item can fail several checks
+    counts_generated: dict[Category, int]
+    counts_passed: dict[Category, int]
+    min_pass_rate: float
+    min_category_share: float
+
+    @model_validator(mode="after")
+    def _counts_add_up(self) -> "GateReport":
+        categories = set(get_args(Category))
+        for name, counts, expected in (
+            ("counts_generated", self.counts_generated, self.total),
+            ("counts_passed", self.counts_passed, self.passed),
+        ):
+            if set(counts) != categories:
+                raise ValueError(f"{name} must have exactly the 5 categories")
+            if sum(counts.values()) != expected:
+                raise ValueError(f"{name} adds up to {sum(counts.values())}, not {expected}")
+        if any(self.counts_passed[c] > self.counts_generated[c] for c in categories):
+            raise ValueError("a category cannot pass more items than it generated")
+        return self
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def pass_rate(self) -> float:
+        return self.passed / self.total
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def category_shares(self) -> dict[Category, float]:
+        """Share of the passed items per category (all 0 if nothing passed)."""
+        return {
+            c: n / self.passed if self.passed else 0.0
+            for c, n in self.counts_passed.items()
+        }
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def duplicates_removed(self) -> int:
+        return self.dropped_by_check.get("duplicate", 0)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def batch_passed(self) -> bool:
+        """The batch may go on to labeling only if the pass rate and every share are high enough."""
+        shares_ok = all(s >= self.min_category_share for s in self.category_shares.values())
+        return self.pass_rate >= self.min_pass_rate and shares_ok
 
 
 class TraceRecord(BaseModel):

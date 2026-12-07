@@ -20,6 +20,15 @@ CATEGORIES: list[Category] = list(get_args(Category))
 ITEMS_PER_CATEGORY = 12
 N_ITEMS = ITEMS_PER_CATEGORY * len(CATEGORIES)
 
+# Step 2 gate. Shared by every run, so baseline and corrected stay comparable
+ANSWER_MIN_CHARS = 150
+SAFETY_MIN_CHARS = 80  # the spec's example
+TIP_MIN_CHARS = 40
+GENERIC_REMAINDER_MIN_CHARS = 60  # text left after cutting out phrases like "be careful"
+MIN_GATE_PASS_RATE = 0.90
+MIN_CATEGORY_SHARE = 0.18  # the spec asks for 20%, "within a small tolerance, e.g. 18%"
+BENCHMARK_ITEMS_PER_CATEGORY = 1000  # for the distribution chart
+
 # Paths are anchored to this file, so they work from any working directory
 ROOT = Path(__file__).resolve().parent
 DATA_DIR = ROOT / "data"
