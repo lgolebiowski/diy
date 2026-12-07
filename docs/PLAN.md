@@ -17,7 +17,7 @@ Each step is reviewed and checked before the next one starts.
 | 4 | `storage.py`: build a `TraceRecord`, save and load JSONL | Saved record reloads | Done |
 | 5 | `generate.py`, `pipeline.py`: loop and `generate` / `show` commands | 5 items, one per category | Done |
 | 6 | Failures: invalid output vs API errors; `attempts` and `error` fields | Tested against a fake API | Done |
-| 7 | Safe re-runs: resume, never mix two setups in one run | Interrupted run completes | |
+| 7 | Safe re-runs: resume, never mix two setups in one run | Interrupted run completes | Done |
 | 8 | Baseline run of 60 items | At least 95% parse, all categories | |
 
 Design:
@@ -26,6 +26,7 @@ Design:
 - Output that never validates is recorded with `item=None`. API failures are not recorded.
 - Invalid output means the model replied but not with a usable item (broken schema, bad JSON, no tool call, cut off). Anything else (bad key, server error, timeout, empty reply) is an API failure and stops the run. Step 7 makes a stopped run resumable.
 - `PARSE_RETRIES` (same for every run) lets Instructor ask again after invalid output. `attempts` keeps retries from hiding how often the first try fails.
+- `generate --resume` continues a run: saved items (valid or invalid) are skipped. It refuses if the run's records used another prompt variant or model. Not checked: temperature, `PARSE_RETRIES`, prompt wording. Keep those fixed for a run.
 
 ## Rules that protect the final comparison
 - The baseline prompt stays plain, without deliberate weakening. It needs at least 15% failures.

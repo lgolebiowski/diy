@@ -65,27 +65,69 @@ def _ask_llm(
         client.off("completion:kwargs", count_try)
 
 
+def _check_same_setup(run: str, records: list[TraceRecord], variant: str) -> None:
+    # One run, one setup: mixing prompts or models would make its results incomparable
+    wanted_by_field = {
+        "prompt_variant": variant,
+        "generator_model": config.GENERATOR_MODEL,
+    }
+    for field, wanted in wanted_by_field.items():
+        used = {getattr(record, field) for record in records}
+        if used - {wanted}:
+            raise ValueError(
+                f"Run '{run}' was made with {field} {sorted(used)}, but this call "
+                f"uses '{wanted}'. Start a new run instead."
+            )
+
+
 def generate_run(
-    client: instructor.Instructor, run: str, variant: str, per_category: int
+    client: instructor.Instructor,
+    run: str,
+    variant: str,
+    per_category: int,
+    resume: bool = False,
 ) -> None:
     if per_category < 1:
         raise ValueError(f"Items per category must be at least 1, got {per_category}")
     path = storage.traces_path(run)
     # Checked before any call, so we never pay for items that cannot be saved
-    if path.exists():
-        raise FileExistsError(f"Run '{run}' already exists at {path}. Use another name.")
+    if resume:
+        if not path.exists():
+            raise FileNotFoundError(f"Run '{run}' does not exist: nothing to resume.")
+        records = storage.load_traces(path)
+        _check_same_setup(run, records, variant)
+    elif path.exists():
+        raise FileExistsError(
+            f"Run '{run}' already exists at {path}. "
+            "Use another name, or add --resume to continue it."
+        )
+    else:
+        records = []
 
     # Categories take turns, so a run that stops early is still roughly balanced
-    jobs = [(category, i) for i in range(per_category) for category in config.CATEGORIES]
-    for saved, (category, i) in enumerate(jobs):
-        trace_id = f"{run}-{category}-{i + 1:02d}"
+    jobs = [
+        (f"{run}-{category}-{i + 1:02d}", category, i)
+        for i in range(per_category)
+        for category in config.CATEGORIES
+    ]
+    # Invalid records count as done: they are results, so they are not asked again
+    done = {record.trace_id for record in records}
+    todo = [job for job in jobs if job[0] not in done]
+    saved = len(jobs) - len(todo)
+    if not todo:
+        print(f"Nothing to do: all {len(jobs)} items are already saved.")
+        return
+    if resume:
+        print(f"Resuming: {saved} of {len(jobs)} items are already saved.")
+
+    for trace_id, category, i in todo:
         topics = CATEGORY_TOPICS[category]
         messages = build_messages(variant, category, topics[i % len(topics)])
         try:
             item, completion, problem, tries = _ask_llm(client, messages)
         except InstructorError as error:
             raise GenerationError(
-                f"Stopped at {trace_id}; {saved} item(s) were saved before it.\n"
+                f"Stopped at {trace_id}; {saved} of {len(jobs)} items are saved.\n"
                 f"Reason: {_reason(error)}"
             ) from error
         record = TraceRecord(
@@ -100,8 +142,9 @@ def generate_run(
             error=problem,
         )
         storage.append_trace(path, record)
+        saved += 1
         if item is None:
             status = f"INVALID after {tries} tries: {problem.splitlines()[0]}"
         else:
             status = item.equipment_problem + (f" ({tries} tries)" if tries > 1 else "")
-        print(f"[{saved + 1}/{len(jobs)}] {trace_id}: {status}")
+        print(f"[{saved}/{len(jobs)}] {trace_id}: {status}")

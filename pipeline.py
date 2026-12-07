@@ -43,6 +43,9 @@ def main() -> None:
     generate.add_argument("--run", required=True, help="folder name under data/")
     generate.add_argument("--variant", default="baseline", choices=list(GENERATOR_PROMPTS))
     generate.add_argument("--per-category", type=int, default=config.ITEMS_PER_CATEGORY)
+    generate.add_argument(
+        "--resume", action="store_true", help="continue an existing run, same setup only"
+    )
 
     show = commands.add_parser("show", help="print saved items (free)")
     show.add_argument("--run", required=True)
@@ -54,10 +57,16 @@ def main() -> None:
     # Inner functions raise; this is the one place errors are turned into messages
     try:
         if args.command == "generate":
-            generate_run(make_client(), args.run, args.variant, args.per_category)
+            generate_run(
+                make_client(), args.run, args.variant, args.per_category, args.resume
+            )
         else:
             show_run(args.run, args.id)
-    except (GenerationError, FileExistsError, FileNotFoundError, ValueError) as error:
+    except GenerationError as error:
+        raise SystemExit(f"Error: {error}\nSaved items are kept: add --resume to continue.")
+    except KeyboardInterrupt:
+        raise SystemExit("\nInterrupted. Saved items are kept: add --resume to continue.")
+    except (FileExistsError, FileNotFoundError, ValueError) as error:
         raise SystemExit(f"Error: {error}")
 
 
