@@ -18,7 +18,7 @@ Each step is reviewed and checked before the next one starts.
 | 5 | `generate.py`, `pipeline.py`: loop and `generate` / `show` commands | 5 items, one per category | Done |
 | 6 | Failures: invalid output vs API errors; `attempts` and `error` fields | Tested against a fake API | Done |
 | 7 | Safe re-runs: resume, never mix two setups in one run | Interrupted run completes | Done |
-| 8 | Baseline run of 60 items | At least 95% parse, all categories | |
+| 8 | Baseline run of 60 items | At least 95% parse, all categories | Done |
 
 Design:
 - One call per item, one prompt template, filled with category and a rotating topic.
@@ -51,6 +51,20 @@ Source: https://huggingface.co/datasets/dipenbhuva/home-diy-repair-qa (train 400
 
 Answers are self-contained: they repeat the tools, steps, tips and safety warning.
 Use the benchmark as the category distribution reference, not as a source of prompt text for the baseline.
+
+## Baseline run (measured)
+Run `baseline`: 60 items, 12 per category, `baseline` prompt, 4.8 minutes, $0.023. The template is now frozen.
+
+| Measure | Value |
+|---|---|
+| Valid items | 60 of 60, all on the first try |
+| Answer length, chars | 130 to 1903, median 578; 40 of 60 are under the benchmark minimum of 686 |
+| `safety_info` length, chars | 179 to 430, median 280 |
+| Shortest tip per item, chars | 50 to 142, median 95 |
+| Steps per item | 4 to 11, most 5 to 7 |
+| Exact duplicate questions | 0 |
+
+Schema validity is not the weak point, so the 15% baseline failure target has to come from the 6 quality dimensions.
 
 ## Notes for the gate (Step 2)
 - Keep pre-check thresholds lenient. A D1 length check near the benchmark minimum would drop short answers before anyone labels them, hiding the failures the baseline should show.
