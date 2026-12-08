@@ -4,10 +4,11 @@ import itertools
 import re
 import sys
 from collections import Counter
+from typing import get_args
 
 import config
 import storage
-from models import GateCheck, GateResult, TraceRecord
+from models import GateCheck, GateReport, GateResult, TraceRecord
 
 # Phrases that say nothing specific about a hazard or a tip
 GENERIC_PHRASES = ("be careful", "use caution", "stay safe", "good luck")
@@ -126,18 +127,74 @@ def duplicate_candidates(
     return sorted(pairs, key=lambda pair: -pair[2])
 
 
+def build_report(run: str, records: list[TraceRecord], results: list[GateResult]) -> GateReport:
+    """The batch outcome: counts before and after the gate, plus the thresholds it used."""
+    if not records:
+        raise ValueError(f"Run '{run}' has no records to gate")
+    if len(records) != len(results):
+        raise ValueError(f"{len(records)} records but {len(results)} gate results")
+    failed = Counter(check for result in results for check in result.failed_checks)
+    return GateReport(
+        run=run,
+        total=len(records),
+        passed=sum(result.passed for result in results),
+        dropped_by_check={check: failed.get(check, 0) for check in get_args(GateCheck)},
+        counts_generated={c: sum(r.category == c for r in records) for c in config.CATEGORIES},
+        counts_passed={
+            c: sum(r.category == c and result.passed for r, result in zip(records, results))
+            for c in config.CATEGORIES
+        },
+        min_pass_rate=config.MIN_GATE_PASS_RATE,
+        min_category_share=config.MIN_CATEGORY_SHARE,
+    )
+
+
+def failure_reasons(report: GateReport) -> list[str]:
+    """Why the batch may not go on to labeling; empty if it may."""
+    reasons = []
+    if report.pass_rate < report.min_pass_rate:
+        reasons.append(f"pass rate {report.pass_rate:.1%} is below {report.min_pass_rate:.0%}")
+    for category, share in report.category_shares.items():
+        if share < report.min_category_share:
+            reasons.append(f"{category} is {share:.1%} of the passed items, below {report.min_category_share:.0%}")
+    return reasons
+
+
+def summarize(records: list[TraceRecord], results: list[GateResult], report: GateReport) -> str:
+    lines = [f"{report.run}: {report.passed} of {report.total} pass ({report.pass_rate:.1%}, need {report.min_pass_rate:.0%})"]
+    lines += [f"  {check}: {count}" for check, count in report.dropped_by_check.items() if count]
+    for category in config.CATEGORIES:
+        generated, passed = report.counts_generated[category], report.counts_passed[category]
+        lines.append(f"  {category}: {passed}/{generated} passed, {report.category_shares[category]:.1%} of the batch")
+    lines.append(f"  need each category at {report.min_category_share:.0%} or more")
+    lines.append("  BATCH PASSES" if report.batch_passed else "  BATCH FAILS")
+    lines += [
+        f"  dropped {record.trace_id}: {result.failed_checks}"
+        for record, result in zip(records, results)
+        if not result.passed
+    ]
+    candidates = duplicate_candidates(records, results)
+    lines.append(f"  {len(candidates)} candidate pairs (overlap >= {config.DUPLICATE_CANDIDATE_OVERLAP}), not dropped")
+    lines += [f"    {overlap:.2f} {first} ~ {second}" for first, second, overlap in candidates]
+    return "\n".join(lines)
+
+
+def gate_run(run: str) -> tuple[GateReport, str]:
+    """Gate a saved run: write each result into its record, then the batch report."""
+    path = storage.traces_path(run)
+    records = storage.load_traces(path)
+    results = check_batch(records)
+    report = build_report(run, records, results)
+    for record, result in zip(records, results):
+        record.gate = result
+    storage.save_traces(path, records)
+    storage.write_text_atomic(storage.gate_report_path(run), report.model_dump_json(indent=2) + "\n")
+    return report, summarize(records, results, report)
+
+
 if __name__ == "__main__":
-    # Free preview on a saved run: .venv/bin/python gate.py [run]
+    # Free preview that saves nothing: .venv/bin/python gate.py [run]
     run = sys.argv[1] if len(sys.argv) > 1 else "baseline"
     records = storage.load_traces(storage.traces_path(run))
     results = check_batch(records)
-    print(f"{run}: {sum(result.passed for result in results)} of {len(results)} pass")
-    for check, count in Counter(c for r in results for c in r.failed_checks).most_common():
-        print(f"  {check}: {count}")
-    for record, result in zip(records, results):
-        if not result.passed:
-            print(f"  dropped {record.trace_id}: {result.failed_checks}")
-    candidates = duplicate_candidates(records, results)
-    print(f"  {len(candidates)} candidate pairs (overlap >= {config.DUPLICATE_CANDIDATE_OVERLAP}), not dropped")
-    for first, second, overlap in candidates:
-        print(f"    {overlap:.2f} {first} ~ {second}")
+    print(summarize(records, results, build_report(run, records, results)))

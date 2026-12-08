@@ -1,5 +1,6 @@
 """Trace records on disk: one TraceRecord per line (JSON Lines), one file per run."""
 
+import os
 import re
 import tempfile
 from datetime import datetime, timezone
@@ -46,6 +47,41 @@ def append_trace(path: Path, record: TraceRecord) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as f:
         f.write(record.model_dump_json() + "\n")
+
+
+def gate_report_path(run: str) -> Path:
+    return traces_path(run).with_name("gate_report.json")
+
+
+def write_text_atomic(path: Path, text: str) -> None:
+    """Replace the file in one step, so a crash leaves the old file or the new one, never half."""
+    if not path.parent.is_dir():
+        raise FileNotFoundError(f"Folder {path.parent} does not exist")
+    with tempfile.NamedTemporaryFile(
+        "w", encoding="utf-8", dir=path.parent, prefix=path.name + ".", suffix=".tmp", delete=False
+    ) as f:
+        temp = Path(f.name)
+        try:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        except BaseException:
+            f.close()
+            temp.unlink(missing_ok=True)
+            raise
+    try:
+        os.replace(temp, path)
+    except BaseException:
+        temp.unlink(missing_ok=True)
+        raise
+
+
+def save_traces(path: Path, records: list[TraceRecord]) -> None:
+    """Rewrite the whole file, for steps that add to records already saved."""
+    ids = [r.trace_id for r in records]
+    if len(ids) != len(set(ids)):
+        raise ValueError(f"Cannot save {path}: two records share a trace_id")
+    write_text_atomic(path, "".join(r.model_dump_json() + "\n" for r in records))
 
 
 if __name__ == "__main__":

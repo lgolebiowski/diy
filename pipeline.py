@@ -6,6 +6,7 @@ from collections import Counter
 
 import config
 import storage
+from gate import failure_reasons, gate_run
 from generate import GenerationError, generate_run
 from llm import make_client
 from prompts import GENERATOR_PROMPTS
@@ -26,7 +27,9 @@ def show_run(run: str, trace_id: str | None) -> None:
         else:
             reason = record.error or "no reason saved"
             problem = f"INVALID: {reason.splitlines()[0]}"
-        print(f"{record.trace_id}: {problem}")
+        gate = record.gate
+        dropped = f"  [dropped: {', '.join(gate.failed_checks)}]" if gate and not gate.passed else ""
+        print(f"{record.trace_id}: {problem}{dropped}")
     counts = Counter(record.category for record in records)
     invalid = sum(record.item is None for record in records)
     retried = sum(bool(r.item) and (r.attempts or 0) > 1 for r in records)
@@ -35,6 +38,24 @@ def show_run(run: str, trace_id: str | None) -> None:
     )
     for category in config.CATEGORIES:
         print(f"  {category}: {counts[category]}")
+    gate_results = [r.gate for r in records if r.gate]
+    if gate_results:
+        passed = sum(g.passed for g in gate_results)
+        print(f"gate: {passed} passed, {len(gate_results) - passed} dropped")
+    else:
+        print("gate: not run yet")
+
+
+def gate_command(run: str) -> None:
+    report, summary = gate_run(run)
+    print(summary)
+    print(f"\nSaved the gate results in {storage.traces_path(run)} and the report in {storage.gate_report_path(run)}")
+    if not report.batch_passed:
+        reasons = "\n".join(f"  - {reason}" for reason in failure_reasons(report))
+        raise SystemExit(
+            f"Error: batch '{run}' failed the gate:\n{reasons}\n"
+            "Do not label this run. Change the prompt or the model and regenerate Step 1."
+        )
 
 
 def main() -> None:
@@ -53,6 +74,9 @@ def main() -> None:
         help="continue an existing run, same setup only",
     )
 
+    gate = commands.add_parser("gate", help="check a saved run and write the results (free)")
+    gate.add_argument("--run", required=True)
+
     show = commands.add_parser("show", help="print saved items (free)")
     show.add_argument("--run", required=True)
     show.add_argument("--id", help="print this one record in full")
@@ -66,6 +90,8 @@ def main() -> None:
             generate_run(
                 make_client(), args.run, args.variant, args.per_category, args.resume
             )
+        elif args.command == "gate":
+            gate_command(args.run)
         else:
             show_run(args.run, args.id)
     except GenerationError as error:

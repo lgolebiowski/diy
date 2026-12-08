@@ -27,7 +27,7 @@ Pipeline that generates synthetic DIY home-repair Q&A items with an LLM, gates t
 - `storage.py` — saves and loads trace records (JSON Lines)
 - `gate.py` — Step 2 per-item quality checks (`python gate.py [run]` is a free preview)
 - `generate.py` — Step 1 loop
-- `pipeline.py` — command line (`generate` makes paid calls, `show` is free)
+- `pipeline.py` — command line (`generate` makes paid calls, `gate` and `show` are free)
 - `pipeline.ipynb` — the pipeline notebook
 - `docs/PLAN.md` — build plan, one small step at a time
 - `data/` — generated items and trace records
