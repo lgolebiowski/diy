@@ -30,7 +30,9 @@ def show_run(run: str, trace_id: str | None) -> None:
     counts = Counter(record.category for record in records)
     invalid = sum(record.item is None for record in records)
     retried = sum(bool(r.item) and (r.attempts or 0) > 1 for r in records)
-    print(f"\n{len(records)} records: {invalid} invalid, {retried} valid only after retries")
+    print(
+        f"\n{len(records)} records: {invalid} invalid, {retried} valid only after retries"
+    )
     for category in config.CATEGORIES:
         print(f"  {category}: {counts[category]}")
 
@@ -41,10 +43,14 @@ def main() -> None:
 
     generate = commands.add_parser("generate", help="create items (paid LLM calls)")
     generate.add_argument("--run", required=True, help="folder name under data/")
-    generate.add_argument("--variant", default="baseline", choices=list(GENERATOR_PROMPTS))
+    generate.add_argument(
+        "--variant", default="baseline", choices=list(GENERATOR_PROMPTS)
+    )
     generate.add_argument("--per-category", type=int, default=config.ITEMS_PER_CATEGORY)
     generate.add_argument(
-        "--resume", action="store_true", help="continue an existing run, same setup only"
+        "--resume",
+        action="store_true",
+        help="continue an existing run, same setup only",
     )
 
     show = commands.add_parser("show", help="print saved items (free)")
@@ -63,9 +69,13 @@ def main() -> None:
         else:
             show_run(args.run, args.id)
     except GenerationError as error:
-        raise SystemExit(f"Error: {error}\nSaved items are kept: add --resume to continue.")
+        raise SystemExit(
+            f"Error: {error}\nSaved items are kept: add --resume to continue."
+        )
     except KeyboardInterrupt:
-        raise SystemExit("\nInterrupted. Saved items are kept: add --resume to continue.")
+        raise SystemExit(
+            "\nInterrupted. Saved items are kept: add --resume to continue."
+        )
     except (FileExistsError, FileNotFoundError, ValueError) as error:
         raise SystemExit(f"Error: {error}")
 

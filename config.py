@@ -25,6 +25,7 @@ ANSWER_MIN_CHARS = 150
 SAFETY_MIN_CHARS = 80  # the spec's example
 TIP_MIN_CHARS = 40
 GENERIC_REMAINDER_MIN_CHARS = 60  # text left after cutting out phrases like "be careful"
+DUPLICATE_CANDIDATE_OVERLAP = 0.3  # word overlap of two questions that makes them a candidate pair
 MIN_GATE_PASS_RATE = 0.90
 MIN_CATEGORY_SHARE = 0.18  # the spec asks for 20%, "within a small tolerance, e.g. 18%"
 BENCHMARK_ITEMS_PER_CATEGORY = 1000  # for the distribution chart

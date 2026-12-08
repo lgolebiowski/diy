@@ -83,8 +83,8 @@ Free code, no LLM calls, the same result on every run. It marks each item passed
 | #   | Adds                                                                                     | Check                                                                            | Status |
 | --- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ------ |
 | G1  | `GateReport` model in `models.py`, gate settings in `config.py`                          | Report saves and reloads, bad counts refused                                     | Done |
-| G2  | `gate.py`: per-item checks                                                               | Fake items each trigger exactly one check; baseline counts match the table below |        |
-| G3  | Duplicate detection (first copy stays)                                                   | Fake duplicates caught, baseline has none                                        |        |
+| G2  | `gate.py`: per-item checks                                                               | Fake items each trigger exactly one check; baseline counts match the table below | Done |
+| G3  | Duplicate detection (first copy stays)                                                   | Fake duplicates caught, baseline has none                                        | Done |
 | G4  | Batch checks and the report: counts before and after the gate, pass rate, category share | Dropping 2 items from one category fails the share rule                          |        |
 | G5  | `pipeline.py gate --run NAME`: writes `gate` into each record plus `gate_report.json`    | Baseline run, same result on a re-run, a simulated crash leaves the file intact  |        |
 
@@ -108,9 +108,11 @@ Per-item checks. Only the 80-character safety length, the phrase and tool block-
 | `context_mismatch`       | D5  | Answer shares no content word with `equipment_problem`                       |                               | 0              |
 | `tip_too_short`          | D6  | A tip under 40 characters                                                    | `TIP_MIN_CHARS`               | 0              |
 | `tip_generic_phrase`     | D6  | Every tip is only generic phrases                                            | `GENERIC_REMAINDER_MIN_CHARS` | 0              |
-| `duplicate`              |     | Same normalized question as an earlier item; a word-overlap rule is decided at G3 |                         | 0              |
+| `duplicate`              |     | Same normalized question (case, punctuation, spacing ignored) as an earlier item that passed the other checks | | 0              |
 
 Generic phrases ("be careful", "use caution", "stay safe", "good luck") are a deliberate deviation from a literal block-list. They fail only when what remains after cutting them out is under `GENERIC_REMAINDER_MIN_CHARS`. A phrase inside a longer, specific warning passes, because the labels judge D2 on those items. A literal block-list would drop 4 good-looking baseline items and fail the category share.
+
+Near-duplicates (G3): word overlap alone cannot tell a repeated question from two questions about the same fixture (measured on the baseline), so it only reports candidate pairs and drops nothing. Pairs of passed items with question overlap of at least `DUPLICATE_CANDIDATE_OVERLAP` (0.3) are listed; the baseline has 4, of which at most 1 looks like a real repeat. An optional later step could have an LLM confirm the candidates and store its verdict.
 
 Expected baseline result: 1 item dropped (`plumbing_repair-11`, a 130-character answer), 59 of 60 pass, plumbing at 11 of 59 = 18.6%.
 
