@@ -30,6 +30,11 @@ MIN_GATE_PASS_RATE = 0.90
 MIN_CATEGORY_SHARE = 0.18  # the spec asks for 20%, "within a small tolerance, e.g. 18%"
 BENCHMARK_ITEMS_PER_CATEGORY = 1000  # for the distribution chart
 
+# Step 3 human labeling
+HUMAN_LABEL_TARGET = 30  # 6 per category
+MIN_HUMAN_LABELS = 20  # the spec's minimum
+LABEL_ORDER_SEED = 1  # fixes the order items are offered in
+
 # Paths are anchored to this file, so they work from any working directory
 ROOT = Path(__file__).resolve().parent
 DATA_DIR = ROOT / "data"

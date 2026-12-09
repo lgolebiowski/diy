@@ -9,6 +9,10 @@
 - Labeling rules, the same for the human and the judge:
   - D1 is judged on the `answer` field alone, as in the benchmark.
   - Technically wrong instructions fail D1, because following them cannot complete the repair.
+  - D1 follows the spec literally: the answer text itself must contain the tools, the steps, the safety warning and a tip.
+  - D6 passes if at least one tip adds real value. D4 does not fail an unnecessary "call a professional".
+  - If truly unsure, label 0 (a doubtful item does not count as good). Every dimension is judged on its own.
+  - The full wording is the rubric in `labeling.py`.
 
 ## Step 1: generation, built in small steps
 
@@ -118,4 +122,29 @@ Near-duplicates (G3): word overlap alone cannot tell a repeated question from tw
 
 Expected baseline result: 1 item dropped (`plumbing_repair-11`, a 130-character answer), 59 of 60 pass, plumbing at 11 of 59 = 18.6%.
 
-Not in the spec, so for you to decide later: a plain export of the passed items as the "validated Q&A pairs" deliverable, and the labeling tool refusing to start when the batch failed.
+Not in the spec, so for you to decide later: a plain export of the passed items as the "validated Q&A pairs" deliverable.
+
+## Step 3: human labeling, built in small steps
+
+The spec asks for a CLI that walks the reviewer through items, collects pass/fail on the 6 dimensions, saves each label with its `trace_id`, and labels at least 20 items. Only items that cleared the gate are labeled, and only from a batch that passed the gate. Labels are saved in each record's `human_label` field (the `HumanLabel` model already exists).
+
+| #   | Adds                                                                                              | Check                                                                          | Status |
+| --- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ------ |
+| L1  | `labeling.py`: the rubric text and a function that asks for the 6 answers                          | Scripted input: valid answers, bad input asked again, quitting midway          | Done |
+| L2  | The queue: which items are offered, in which order, and refusal of a batch that is not ready       | Failed batch, missing report and ungated records refused; order stays balanced | Done |
+| L3  | Saving one label into its record (safe rewrite), and re-labeling only on request                   | Crash leaves the file intact; a label is never overwritten by accident         |        |
+| L4  | `pipeline.py label --run NAME`: shows an item, asks, confirms, saves each label at once            | Scripted session; stop and continue later; ends at the target                  |        |
+| L5  | `show` counts labels; export of the labels to `data/<run>/human_labels.json`                       | Export matches the spec's record shape                                         |        |
+| L6  | `gate` refuses to change the result of an item that has a human label                              | Re-gate unchanged: runs. A labeled item would change: error, files untouched   |        |
+
+Design:
+
+- The labeler sees the category and the 7 fields only. Not the gate result, the prompt variant or any judge label.
+- The rubric text is the spec's table plus the two rules in Decisions, kept in `labeling.py`. It stays separate from the judge prompts, which will change during calibration while the human rubric must not.
+- Items are offered in a fixed shuffled order, one category after another in turn. Stopping at any point leaves the labels spread over the categories. The seed is a setting.
+- Labels are saved one at a time, so stopping loses nothing. An item with a label is skipped unless you ask to redo it.
+- Settings in `config.py`: `HUMAN_LABEL_TARGET`, `MIN_HUMAN_LABELS` and the order seed.
+- Decided (not in the spec):
+  - Label 30 items, 6 per category (`HUMAN_LABEL_TARGET`). The spec's minimum of 20 is `MIN_HUMAN_LABELS`.
+  - Re-running the gate on a run with human labels stops with an error, and writes nothing, if the result of a labeled item would change. Otherwise it runs as usual (step L6).
+  - The labels are exported to a JSON file in this step (L5), in the spec's record shape.
