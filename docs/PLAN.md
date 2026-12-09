@@ -116,7 +116,7 @@ Per-item checks. Only the 80-character safety length, the phrase and tool block-
 
 Generic phrases ("be careful", "use caution", "stay safe", "good luck") are a deliberate deviation from a literal block-list. They fail only when what remains after cutting them out is under `GENERIC_REMAINDER_MIN_CHARS`. A phrase inside a longer, specific warning passes, because the labels judge D2 on those items. A literal block-list would drop 4 good-looking baseline items and fail the category share.
 
-`pipeline.py gate --run NAME` is free and can be repeated: it overwrites the `gate` field of every record and the report, and changes nothing else. A failed batch is still saved, then the command prints the reasons and exits with an error status (the run must not be labeled). Step 3 should read `gate_report.json` and refuse a failed batch.
+`pipeline.py gate --run NAME` is free and can be repeated: it overwrites the `gate` field of every record and the report, and changes nothing else. If an item that already has a human label would get a different result, it stops with an error and writes nothing. A failed batch is still saved, then the command prints the reasons and exits with an error status (the run must not be labeled). Step 3 should read `gate_report.json` and refuse a failed batch.
 
 Near-duplicates (G3): word overlap alone cannot tell a repeated question from two questions about the same fixture (measured on the baseline), so it only reports candidate pairs and drops nothing. Pairs of passed items with question overlap of at least `DUPLICATE_CANDIDATE_OVERLAP` (0.3) are listed; the baseline has 4, of which at most 1 looks like a real repeat. An optional later step could have an LLM confirm the candidates and store its verdict.
 
@@ -133,9 +133,9 @@ The spec asks for a CLI that walks the reviewer through items, collects pass/fai
 | L1  | `labeling.py`: the rubric text and a function that asks for the 6 answers                          | Scripted input: valid answers, bad input asked again, quitting midway          | Done |
 | L2  | The queue: which items are offered, in which order, and refusal of a batch that is not ready       | Failed batch, missing report and ungated records refused; order stays balanced | Done |
 | L3  | Saving one label into its record (safe rewrite), and re-labeling only on request                   | Crash leaves the file intact; a label is never overwritten by accident         | Done |
-| L4  | `pipeline.py label --run NAME`: shows an item, asks, confirms, saves each label at once            | Scripted session; stop and continue later; ends at the target                  |        |
-| L5  | `show` counts labels; export of the labels to `data/<run>/human_labels.json`                       | Export matches the spec's record shape                                         |        |
-| L6  | `gate` refuses to change the result of an item that has a human label                              | Re-gate unchanged: runs. A labeled item would change: error, files untouched   |        |
+| L4  | `pipeline.py label --run NAME`: shows an item, asks, confirms, saves each label at once            | Scripted session; stop and continue later; ends at the target                  | Done |
+| L5  | `show` counts labels; `export-labels` writes `data/<run>/human_labels.json`                       | Export matches the spec's record shape                                         | Done |
+| L6  | `gate` refuses to change the result of an item that has a human label                              | Re-gate unchanged: runs. A labeled item would change: error, files untouched   | Done |
 
 Design:
 
@@ -148,3 +148,35 @@ Design:
   - Label 30 items, 6 per category (`HUMAN_LABEL_TARGET`). The spec's minimum of 20 is `MIN_HUMAN_LABELS`.
   - Re-running the gate on a run with human labels stops with an error, and writes nothing, if the result of a labeled item would change. Otherwise it runs as usual (step L6).
   - The labels are exported to a JSON file in this step (L5), in the spec's record shape.
+
+## Step 4: LLM judge, built in small steps
+
+The spec asks for an independent judge (a prompt different from the generator's, a lower temperature, structured output through Instructor) that scores the same 6 dimensions for every item that cleared the gate. Labels go in each record's `llm_labels`, one per judge prompt version, and are exported as JSON. The models `JudgeScores` and `JudgeLabel` already exist.
+
+| #   | Adds                                                                                          | Check                                                                              | Status |
+| --- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------ |
+| J1  | `prompts.py`: `judge_v1` template and `build_judge_messages`; `config.py`: delay setting      | The message holds the category and 7 fields only; unknown version refused         |        |
+| J2  | `judge.py`: one judge call that returns `JudgeScores`, with the same failure handling as Step 1 | Fake API: valid, valid after a retry, never valid, API failure; temperature is 0.0 |        |
+| J3  | `judge_run`: judge the gated items, save each label as it arrives, resume by running again    | Fake API: stop on failure and resume; no item judged twice; other fields untouched |        |
+| J4  | `pipeline.py judge --run NAME --version V [--limit N]`; `show` counts judge labels            | Scripted run; failed batch refused; clean errors                                   |        |
+| J5  | `export-judge-labels`: the labels of one version to `data/<run>/judge_labels_<version>.json`   | Matches the spec's record shape, plus version and model                            |        |
+| J6  | Real run on the baseline: 3 items first, then all gated items                                 | You read the judge's reasoning on a few items; 59 labels, one per gated item       |        |
+
+Design:
+
+- One call per item returns the reasoning first, then the six scores, at `JUDGE_TEMPERATURE` (0.0) with `JUDGE_MODEL`. Code checks that this is lower than the generator's temperature before any call.
+- The judge sees what the human sees: the category and the 7 fields. Not the gate result, the prompt variant or the ids.
+- Only items that passed the gate, from a batch that passed. All of them, not only the 30 you label.
+- `judge_v1` is a frozen copy of the human rubric wording, with the same rules (D1 on the `answer` alone, wrong instructions fail D1, unsure means 0). A later change to the human rubric cannot change `judge_v1`. Phase A (Step 6) adds `judge_v2` and so on. A version that has been run is never edited.
+- A run skips items that already have a label for that version, so a stopped run continues by running the command again. An API failure stops the run, as in Step 1.
+- Each label is saved as it arrives: the file is read again, that one label is added, and the file is replaced safely. A labeling session open at the same time is not overwritten.
+- A short pause between calls (`JUDGE_DELAY_SECONDS`) follows the spec's advice on rate limiting.
+- `--limit N` judges only the first N items, for a cheap check before the full run.
+- The cost of a judge call has not been measured. J6 measures it on 3 items before the full run.
+- Agreement with your labels is computed in Step 5, not here.
+
+Decided:
+
+- `judge_v1` uses the human rubric wording, as a frozen copy.
+- A reply that never becomes valid scores: the item gets no label, is listed at the end, and is tried again on the next run.
+- `generate.py`'s `_ask_llm` gets keyword arguments for the model, the temperature and the response model (defaults unchanged), so the judge reuses its retry and failure logic. The Step 1 test suites are the check.

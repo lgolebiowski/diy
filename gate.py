@@ -185,6 +185,18 @@ def gate_run(run: str) -> tuple[GateReport, str]:
     records = storage.load_traces(path)
     results = check_batch(records)
     report = build_report(run, records, results)
+    labeled_ids_with_new_result = [
+        r.trace_id
+        for r, result in zip(records, results)
+        if r.human_label is not None and r.gate != result
+    ]
+    if labeled_ids_with_new_result:
+        count = len(labeled_ids_with_new_result)
+        shown = ", ".join(labeled_ids_with_new_result[:5]) + (f" and {count - 5} more" if count > 5 else "")
+        raise ValueError(
+            f"The gate would change the result of {count} labeled item(s): {shown}. Nothing was written. "
+            "A labeled item must keep its gate result: undo the change that affected it, or start a new run."
+        )
     for record, result in zip(records, results):
         record.gate = result
     storage.save_traces(path, records)

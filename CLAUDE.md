@@ -28,7 +28,7 @@ Pipeline that generates synthetic DIY home-repair Q&A items with an LLM, gates t
 - `gate.py` — Step 2 per-item quality checks (`python gate.py [run]` is a free preview)
 - `labeling.py` — Step 3 human rubric and the six questions
 - `generate.py` — Step 1 loop
-- `pipeline.py` — command line (`generate` makes paid calls, `gate` and `show` are free)
+- `pipeline.py` — command line (`generate` makes paid calls; `gate`, `label`, `export-labels` and `show` are free)
 - `pipeline.ipynb` — the pipeline notebook
 - `docs/PLAN.md` — build plan, one small step at a time
 - `data/` — generated items and trace records

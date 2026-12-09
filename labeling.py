@@ -1,6 +1,7 @@
 """Step 3: the human labeler's rubric and the questions it asks."""
 
 import itertools
+import json
 import random
 from collections.abc import Callable
 from typing import NamedTuple
@@ -203,3 +204,113 @@ def save_label(run: str, trace_id: str, scores: DimensionScores, redo: bool = Fa
     record.human_label = label
     storage.save_traces(storage.traces_path(run), records)
     return label
+
+
+def format_item(record: TraceRecord) -> str:
+    """What the reviewer sees: the category and the 7 fields, nothing about how it was made."""
+    item = record.item
+    if item is None:
+        raise ValueError(f"Record '{record.trace_id}' has no item to show")
+    return "\n".join(
+        [
+            f"Category: {record.category}",
+            "",
+            f"QUESTION: {item.question}",
+            "",
+            f"ANSWER: {item.answer}",
+            "",
+            f"EQUIPMENT PROBLEM: {item.equipment_problem}",
+            "",
+            "TOOLS REQUIRED:",
+            *(f"  - {tool}" for tool in item.tools_required),
+            "",
+            "STEPS:",
+            *(f"  [{number}] {step}" for number, step in enumerate(item.steps, start=1)),
+            "",
+            f"SAFETY INFO: {item.safety_info}",
+            "",
+            "TIPS:",
+            *(f"  - {tip}" for tip in item.tips),
+        ]
+    )
+
+
+def format_scores(scores: DimensionScores) -> str:
+    return "  ".join(
+        f"D{number} {'pass' if getattr(scores, dimension) == 1 else 'FAIL'}"
+        for number, dimension in enumerate(DIMENSIONS, start=1)
+    )
+
+
+def _confirm(read: Callable[[str], str], write: Callable[[str], None]) -> bool:
+    """True to save these answers, False to answer this item again."""
+    while True:
+        try:
+            reply = read("Save these answers? [y = save / r = answer again / q = quit] ").strip().lower()
+        except EOFError:
+            raise LabelingStopped("The input ended before the answers were saved.")
+        if reply == "y":
+            return True
+        if reply == "r":
+            return False
+        if reply == "q":
+            raise LabelingStopped("Quit before the answers were saved.")
+        write(f"'{reply}' is not an answer. Enter y (save), r (answer again) or q (quit).")
+
+
+def run_session(
+    run: str,
+    redo_id: str | None = None,
+    read: Callable[[str], str] = input,
+    write: Callable[[str], None] = print,
+) -> int:
+    """Walk the reviewer through the items still to label. Returns the number saved."""
+    queue = label_queue(load_gated_run(run))
+    if redo_id is None:
+        todo = items_to_label(queue)
+    else:
+        todo = [record for record in queue if record.trace_id == redo_id]
+        if not todo:
+            raise ValueError(f"Record '{redo_id}' is not offered for labeling in run '{run}'")
+    labeled = sum(record.human_label is not None for record in queue)
+    if not todo:
+        write(f"Nothing to label: {labeled} items are labeled (target {config.HUMAN_LABEL_TARGET}).")
+        return 0
+
+    write(rubric_text())
+    write(f"\n{len(todo)} item(s) to label. Enter q at any question to stop; saved labels are kept.")
+    saved = 0
+    try:
+        for number, record in enumerate(todo, start=1):
+            write(f"\n===== Item {number} of {len(todo)} =====\n")
+            write(format_item(record))
+            write("")
+            while True:
+                scores = ask_scores(read, write)
+                write(f"Your answers: {format_scores(scores)}")
+                if _confirm(read, write):
+                    break
+            save_label(run, record.trace_id, scores, redo=redo_id is not None)
+            saved += 1
+            if redo_id is None:
+                labeled += 1
+            write(f"Saved as {record.trace_id}. {labeled} items labeled (target {config.HUMAN_LABEL_TARGET}).")
+    except LabelingStopped as stopped:
+        write(f"\nStopped: {stopped}")
+    write(f"\n{saved} label(s) saved in this session; {labeled} items labeled in total.")
+    if labeled < config.MIN_HUMAN_LABELS:
+        write(f"At least {config.MIN_HUMAN_LABELS} are needed. Continue with: python pipeline.py label --run {run}")
+    elif labeled < config.HUMAN_LABEL_TARGET:
+        write(f"The minimum of {config.MIN_HUMAN_LABELS} is reached. To reach the target of {config.HUMAN_LABEL_TARGET}: python pipeline.py label --run {run}")
+    return saved
+
+
+def export_labels(run: str) -> list[HumanLabel]:
+    """Write the human labels of a run to human_labels.json and return them."""
+    records = storage.load_traces(storage.traces_path(run))
+    labels = [record.human_label for record in records if record.human_label is not None]
+    if not labels:
+        raise ValueError(f"Run '{run}' has no human labels to export. Run: python pipeline.py label --run {run}")
+    text = json.dumps([label.model_dump(mode="json") for label in labels], indent=2)
+    storage.write_text_atomic(storage.human_labels_path(run), text + "\n")
+    return labels

@@ -8,6 +8,7 @@ import config
 import storage
 from gate import failure_reasons, gate_run
 from generate import GenerationError, generate_run
+from labeling import export_labels, run_session
 from llm import make_client
 from prompts import GENERATOR_PROMPTS
 
@@ -44,6 +45,15 @@ def show_run(run: str, trace_id: str | None) -> None:
         print(f"gate: {passed} passed, {len(gate_results) - passed} dropped")
     else:
         print("gate: not run yet")
+    human = sum(record.human_label is not None for record in records)
+    print(f"human labels: {human} (minimum {config.MIN_HUMAN_LABELS}, target {config.HUMAN_LABEL_TARGET})")
+
+
+def export_command(run: str) -> None:
+    labels = export_labels(run)
+    print(f"Exported {len(labels)} human labels to {storage.human_labels_path(run)}")
+    if len(labels) < config.MIN_HUMAN_LABELS:
+        print(f"Note: the spec needs at least {config.MIN_HUMAN_LABELS}. Continue with: python pipeline.py label --run {run}")
 
 
 def gate_command(run: str) -> None:
@@ -77,6 +87,13 @@ def main() -> None:
     gate = commands.add_parser("gate", help="check a saved run and write the results (free)")
     gate.add_argument("--run", required=True)
 
+    label = commands.add_parser("label", help="label items by hand (free)")
+    label.add_argument("--run", required=True)
+    label.add_argument("--redo", metavar="ID", help="label this one item again")
+
+    export = commands.add_parser("export-labels", help="write the human labels to a JSON file (free)")
+    export.add_argument("--run", required=True)
+
     show = commands.add_parser("show", help="print saved items (free)")
     show.add_argument("--run", required=True)
     show.add_argument("--id", help="print this one record in full")
@@ -92,6 +109,10 @@ def main() -> None:
             )
         elif args.command == "gate":
             gate_command(args.run)
+        elif args.command == "label":
+            run_session(args.run, args.redo)
+        elif args.command == "export-labels":
+            export_command(args.run)
         else:
             show_run(args.run, args.id)
     except GenerationError as error:
@@ -99,6 +120,8 @@ def main() -> None:
             f"Error: {error}\nSaved items are kept: add --resume to continue."
         )
     except KeyboardInterrupt:
+        if args.command == "label":
+            raise SystemExit(f"\nInterrupted. Saved labels are kept: python pipeline.py label --run {args.run}")
         raise SystemExit(
             "\nInterrupted. Saved items are kept: add --resume to continue."
         )

@@ -53,6 +53,10 @@ def gate_report_path(run: str) -> Path:
     return traces_path(run).with_name("gate_report.json")
 
 
+def human_labels_path(run: str) -> Path:
+    return traces_path(run).with_name("human_labels.json")
+
+
 def write_text_atomic(path: Path, text: str) -> None:
     """Replace the file in one step, so a crash leaves the old file or the new one, never half."""
     if not path.parent.is_dir():
