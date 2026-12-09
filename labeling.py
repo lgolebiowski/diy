@@ -10,7 +10,7 @@ from pydantic import ValidationError
 import config
 import storage
 from gate import failure_reasons
-from models import DIMENSIONS, DimensionScores, GateReport, TraceRecord
+from models import DIMENSIONS, DimensionScores, GateReport, HumanLabel, TraceRecord
 
 
 class Rule(NamedTuple):
@@ -187,3 +187,19 @@ def items_to_label(queue: list[TraceRecord], target: int | None = None) -> list[
     missing = target - sum(record.human_label is not None for record in queue)
     unlabeled = [record for record in queue if record.human_label is None]
     return unlabeled[: max(missing, 0)]
+
+
+def save_label(run: str, trace_id: str, scores: DimensionScores, redo: bool = False) -> HumanLabel:
+    """Save one human label into its record. An existing label is replaced only with redo."""
+    records = load_gated_run(run)
+    record = next((r for r in records if r.trace_id == trace_id), None)
+    if record is None:
+        raise ValueError(f"Run '{run}' has no record '{trace_id}'")
+    if record.gate is None or not record.gate.passed or record.item is None:
+        raise ValueError(f"Record '{trace_id}' did not pass the gate, so it is not labeled")
+    if record.human_label is not None and not redo:
+        raise ValueError(f"Record '{trace_id}' already has a human label. Use redo to replace it.")
+    label = HumanLabel(trace_id=trace_id, **scores.model_dump())
+    record.human_label = label
+    storage.save_traces(storage.traces_path(run), records)
+    return label

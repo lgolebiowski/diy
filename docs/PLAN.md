@@ -132,7 +132,7 @@ The spec asks for a CLI that walks the reviewer through items, collects pass/fai
 | --- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ------ |
 | L1  | `labeling.py`: the rubric text and a function that asks for the 6 answers                          | Scripted input: valid answers, bad input asked again, quitting midway          | Done |
 | L2  | The queue: which items are offered, in which order, and refusal of a batch that is not ready       | Failed batch, missing report and ungated records refused; order stays balanced | Done |
-| L3  | Saving one label into its record (safe rewrite), and re-labeling only on request                   | Crash leaves the file intact; a label is never overwritten by accident         |        |
+| L3  | Saving one label into its record (safe rewrite), and re-labeling only on request                   | Crash leaves the file intact; a label is never overwritten by accident         | Done |
 | L4  | `pipeline.py label --run NAME`: shows an item, asks, confirms, saves each label at once            | Scripted session; stop and continue later; ends at the target                  |        |
 | L5  | `show` counts labels; export of the labels to `data/<run>/human_labels.json`                       | Export matches the spec's record shape                                         |        |
 | L6  | `gate` refuses to change the result of an item that has a human label                              | Re-gate unchanged: runs. A labeled item would change: error, files untouched   |        |
