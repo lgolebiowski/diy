@@ -262,3 +262,87 @@ class TraceRecord(BaseModel):
             }
             for label in self.llm_labels
         }
+
+
+# Step 5 - analysis. The six dimensions, plus the item passing all six
+DIMENSIONS_WITH_OVERALL: tuple[str, ...] = (*DIMENSIONS, "overall_pass")
+
+
+class PassStat(BaseModel):
+    """How many items were counted for one dimension, and how many of them pass."""
+
+    n: int = Field(ge=0)
+    passes: int = Field(ge=0)
+
+    @model_validator(mode="after")
+    def _passes_within_n(self) -> "PassStat":
+        if self.passes > self.n:
+            raise ValueError(f"passes ({self.passes}) cannot be more than n ({self.n})")
+        return self
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def rate(self) -> float | None:
+        """None when nothing was counted: an empty segment has no rate, not a rate of 0."""
+        return self.passes / self.n if self.n else None
+
+
+class AgreementStat(BaseModel):
+    """Judge against human on the items that have both labels, for one dimension."""
+
+    both_pass: int = Field(ge=0)  # human 1, judge 1
+    both_fail: int = Field(ge=0)  # human 0, judge 0
+    judge_too_strict: int = Field(ge=0)  # human 1, judge 0
+    judge_too_lenient: int = Field(ge=0)  # human 0, judge 1
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def n(self) -> int:
+        return self.both_pass + self.both_fail + self.judge_too_strict + self.judge_too_lenient
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def agreement(self) -> float | None:
+        """Share of items where the two labels match. None when no item has both labels."""
+        return (self.both_pass + self.both_fail) / self.n if self.n else None
+
+
+class SegmentMetrics(BaseModel):
+    """Step 5 numbers for one group of gated items. Every table has the 6 dimensions plus overall_pass."""
+
+    segment_type: Literal["overall", "category", "prompt_variant"]
+    name: str  # "all" for the overall segment, else the category or the variant
+    gated_items: int = Field(ge=0)
+    human: dict[str, PassStat]  # the human-labeled items
+    judge: dict[str, PassStat]  # every judged item
+    judge_on_human_labeled: dict[str, PassStat]  # the judge on the items that have both labels
+    agreement: dict[str, AgreementStat]
+
+    @model_validator(mode="after")
+    def _tables_have_every_dimension(self) -> "SegmentMetrics":
+        expected = set(DIMENSIONS_WITH_OVERALL)
+        for table_name in ("human", "judge", "judge_on_human_labeled", "agreement"):
+            table = getattr(self, table_name)
+            if set(table) != expected:
+                raise ValueError(
+                    f"{table_name} must have exactly these keys: {', '.join(DIMENSIONS_WITH_OVERALL)}"
+                )
+        return self
+
+
+class AnalysisReport(BaseModel):
+    """Step 5 outcome for one run and one judge prompt version."""
+
+    run: str
+    judge_prompt_version: str
+    gate: GateReport  # carries the category counts used by the distribution chart
+    segments: list[SegmentMetrics]
+
+    @model_validator(mode="after")
+    def _one_overall_and_no_repeats(self) -> "AnalysisReport":
+        keys = [(s.segment_type, s.name) for s in self.segments]
+        if len(keys) != len(set(keys)):
+            raise ValueError("two segments share the same type and name")
+        if sum(s.segment_type == "overall" for s in self.segments) != 1:
+            raise ValueError("a report needs exactly one overall segment")
+        return self

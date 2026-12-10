@@ -3,7 +3,7 @@
 from pathlib import Path
 from typing import get_args
 
-from models import Category
+from models import DIMENSIONS_WITH_OVERALL, Category
 
 # LLM access through OpenRouter
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
@@ -35,6 +35,23 @@ BENCHMARK_ITEMS_PER_CATEGORY = 1000  # for the distribution chart
 HUMAN_LABEL_TARGET = 30  # 6 per category
 MIN_HUMAN_LABELS = 20  # the spec's minimum
 LABEL_ORDER_SEED = 1  # fixes the order items are offered in
+
+# Step 5 targets, from the spec's quality thresholds (judge pass rates) and success metrics
+PASS_RATE_TARGETS: dict[str, float] = {
+    "answer_completeness": 0.85,
+    "safety_specificity": 0.90,
+    "tool_realism": 0.95,
+    "scope_appropriateness": 0.95,
+    "context_clarity": 0.90,
+    "tip_usefulness": 0.85,
+    "overall_pass": 0.80,
+}
+AGREEMENT_TARGET = 0.80  # human/judge agreement needed on every dimension
+
+if set(PASS_RATE_TARGETS) != set(DIMENSIONS_WITH_OVERALL):
+    raise ValueError(
+        "PASS_RATE_TARGETS must have exactly these keys: " + ", ".join(DIMENSIONS_WITH_OVERALL)
+    )
 
 # Paths are anchored to this file, so they work from any working directory
 ROOT = Path(__file__).resolve().parent

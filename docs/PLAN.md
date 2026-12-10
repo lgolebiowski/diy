@@ -181,3 +181,43 @@ Decided:
 - `judge_v1` uses the human rubric wording, as a frozen copy.
 - A reply that never becomes valid scores: the item gets no label, is listed at the end, and is tried again on the next run.
 - `generate.py`'s `_ask_llm` gets keyword arguments for the model, the temperature and the response model (defaults unchanged), so the judge reuses its retry and failure logic. The Step 1 test suites are the check.
+
+## Step 5: analysis and charts, built in small steps
+
+The spec asks for segment-level metrics (per-dimension pass rate for the human labels and the judge, human/judge agreement per dimension, overall pass rate) for the overall set, each category and each prompt variant, and five charts as PNG in `visualizations/`. Steps R1 to R7 can be built and tested with fake labels in a temporary folder. Only R8 needs your 30 human labels and the real judge run (J6).
+
+| #   | Adds                                                                                                            | Check                                                                          | Status |
+| --- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ------ |
+| R1  | `models.py`: the metric shapes (`PassStat`, `AgreementStat`, `SegmentMetrics`, `AnalysisReport`); `config.py`: the spec targets | A shape with more passes than items is refused                                 | Done   |
+| R2  | `analysis.py`: pass rates, agreement and 2x2 counts per segment                                                 | A tiny example worked out by hand matches exactly                              | Done   |
+| R3  | `analyze_run`: load, guard, compute, write `data/<run>/metrics_<version>.json`                                  | Fake run: each guard fires, the file reloads unchanged                         |        |
+| R4  | `pipeline.py analyze --run NAME --version V`: prints a compact table (free)                                     | Scripted run, clean errors, the number of items shown in every cell            |        |
+| R5  | `charts.py`: pass-rate bars and agreement bars, with target lines                                               | PNGs written from fake data, and looked at                                     |        |
+| R6  | Segment heatmap and generated-vs-benchmark distribution chart                                                   | Same check; the distribution uses the real baseline gate report                |        |
+| R7  | Before/after paired bars, built from two reports                                                                | Fake two-run data. Real data arrives in Step 6                                 |        |
+| R8  | Real run on the baseline, after your 30 labels and J6                                                           | Metrics and charts reviewed together                                           |        |
+
+Design:
+
+- `analysis.py` only computes (no plotting, no files). `charts.py` only draws. `analyze_run` does the file access. Inner functions raise, the command presents the message.
+- Data shapes live in `models.py`. The report is written to `data/<run>/metrics_<version>.json`, one file per judge version, so Phase A runs stay comparable.
+- Segments: overall, each category, each prompt variant. Difficulty is skipped, because there is no such field (the spec calls it optional).
+- What is counted:
+  - Judge pass rate: every gated item with a label of that version (59 for the baseline).
+  - Human pass rate: only the human-labeled items (about 30).
+  - Agreement: items that have both labels, the same rule as `TraceRecord.agreement`.
+  - Overall pass rate: all six dimensions pass.
+  - Every cell carries its number of items. Per-category human cells have about 6 items, so small samples are marked.
+  - Next to the human rate, the judge rate on the same labeled items is also given, so the two are comparable.
+- 2x2 counts per dimension: judge pass or fail against human pass or fail. Raw agreement hides the direction of the error (a judge that always passes scores high when most items pass). The counts show whether the judge is too strict or too lenient, which tells Phase A which way to change the prompt. Counting only, no kappa.
+- Targets from the spec go in `config.py`: D1 85%, D2 90%, D3 95%, D4 95%, D5 90%, D6 85%, overall 80%, agreement 80%. Charts draw them as reference lines.
+- Benchmark counts come from `BENCHMARK_ITEMS_PER_CATEGORY` (1000 per category), so no network is needed.
+- Charts use matplotlib only (seaborn and pandas are installed but not needed). Rates use a sequential colour scale, agreement a diverging one centred on 80%. Every chart has a title, labelled axes and readable font sizes.
+- Chart functions take one or more reports, so "before and after" is two reports: baseline against corrected (Phase B), judge v1 against v2 (Phase A).
+- Guards, all with clear errors: the batch must have passed the gate; at least `MIN_HUMAN_LABELS` human labels; judge labels of that version must exist; gated items without a judge label are reported, never skipped silently.
+- The analysis shows the judge's scores, so it is run only after you have finished your human labels, like the judge export.
+
+Decided:
+
+- The 2x2 counts are included.
+- Judge and human rates keep their own item sets and are shown with their numbers of items.
