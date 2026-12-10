@@ -157,10 +157,10 @@ The spec asks for an independent judge (a prompt different from the generator's,
 | --- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------ |
 | J1  | `prompts.py`: `judge_v1` template and `build_judge_messages`; `config.py`: delay setting      | The message holds the category and 7 fields only; unknown version refused         | Done |
 | J2  | `judge.py`: one judge call that returns `JudgeScores`, with the same failure handling as Step 1 | Fake API: valid, valid after a retry, never valid, API failure; temperature is 0.0 | Done |
-| J3  | `judge_run`: judge the gated items, save each label as it arrives, resume by running again    | Fake API: stop on failure and resume; no item judged twice; other fields untouched |        |
-| J4  | `pipeline.py judge --run NAME --version V [--limit N]`; `show` counts judge labels            | Scripted run; failed batch refused; clean errors                                   |        |
-| J5  | `export-judge-labels`: the labels of one version to `data/<run>/judge_labels_<version>.json`   | Matches the spec's record shape, plus version and model                            |        |
-| J6  | Real run on the baseline: 3 items first, then all gated items                                 | You read the judge's reasoning on a few items; 59 labels, one per gated item       |        |
+| J3  | `judge_run`: judge the gated items, save each label as it arrives, resume by running again    | Fake API: stop on failure and resume; no item judged twice; other fields untouched | Done |
+| J4  | `pipeline.py judge --run NAME --version V [--limit N]`; `show` counts judge labels            | Scripted run; failed batch refused; clean errors                                   | Done |
+| J5  | `export-judge-labels`: the labels of one version to `data/<run>/judge_labels_<version>.json`   | Matches the spec's record shape, plus version and model                            | Done |
+| J6  | Real run on the baseline, after you have labeled your 30 items: 3 items first, then the rest   | You read the judge's reasoning on a few items; 59 labels, one per gated item       |        |
 
 Design:
 
@@ -172,8 +172,9 @@ Design:
 - Each label is saved as it arrives: the file is read again, that one label is added, and the file is replaced safely. A labeling session open at the same time is not overwritten.
 - A short pause between calls (`JUDGE_DELAY_SECONDS`) follows the spec's advice on rate limiting.
 - `--limit N` judges only the first N items, for a cheap check before the full run.
-- The cost of a judge call has not been measured. J6 measures it on 3 items before the full run.
+- Measured once, on one item (`baseline-general_home_repair-01`, not one of the 30 to label): 1367 tokens in, 1186 out, $0.0055. That is about 14 times the cost of generating one item ($0.0004), so a full run of 59 items would cost roughly $0.32. J6 checks this on 3 items before the full run.
 - Agreement with your labels is computed in Step 5, not here.
+- The judge run prints only item ids, never scores or reasoning, so nothing you see can bias your labels. Run the real judge (J6) after you have labeled your 30 items, and do not open judge labels (`show --id`, the export) before that.
 
 Decided:
 

@@ -57,6 +57,15 @@ def human_labels_path(run: str) -> Path:
     return traces_path(run).with_name("human_labels.json")
 
 
+def judge_labels_path(run: str, version: str) -> Path:
+    # The version becomes part of a file name, so it gets the same check as a run name
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", version):
+        raise ValueError(
+            f"Invalid judge version '{version}'. Use only letters, digits, '_' and '-'."
+        )
+    return traces_path(run).with_name(f"judge_labels_{version}.json")
+
+
 def write_text_atomic(path: Path, text: str) -> None:
     """Replace the file in one step, so a crash leaves the old file or the new one, never half."""
     if not path.parent.is_dir():
