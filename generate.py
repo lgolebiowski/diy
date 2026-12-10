@@ -6,6 +6,7 @@ from typing import Any
 import instructor
 import openai
 from instructor.core.exceptions import InstructorError
+from pydantic import BaseModel
 
 import config
 import storage
@@ -18,6 +19,9 @@ class GenerationError(Exception):
 
 
 def _reason(error: InstructorError) -> str:
+    # An API error on a later try must not be hidden behind the earlier bad reply
+    if isinstance(error.__cause__, openai.APIError):
+        return str(error.__cause__)
     # Instructor's own message can run to thousands of characters, so take the last cause
     attempts = getattr(error, "failed_attempts", None)
     if attempts:
@@ -34,13 +38,24 @@ def _is_invalid_output(error: InstructorError) -> bool:
 
 
 def _ask_llm(
-    client: instructor.Instructor, messages: list[dict[str, str]]
-) -> tuple[QAItem | None, Any, str | None, int]:
-    """Return (item, last completion, error text, number of tries).
+    client: instructor.Instructor,
+    messages: list[dict[str, str]],
+    *,
+    model: str | None = None,
+    temperature: float | None = None,
+    response_model: type[BaseModel] = QAItem,
+) -> tuple[Any, Any, str | None, int]:
+    """Return (reply, last completion, error text, number of tries).
 
-    A reply that never becomes a valid item comes back as item=None with the reason.
-    Anything else that goes wrong is raised.
+    The model and temperature default to the generator's. A reply that never becomes a
+    valid response_model comes back as None with the reason. Anything else that goes
+    wrong is raised.
     """
+    # Not "or": a temperature of 0.0 is a real value
+    if model is None:
+        model = config.GENERATOR_MODEL
+    if temperature is None:
+        temperature = config.GENERATOR_TEMPERATURE
     tries = 0
 
     def count_try(*args: Any, **kwargs: Any) -> None:
@@ -49,14 +64,14 @@ def _ask_llm(
 
     client.on("completion:kwargs", count_try)  # runs before every try
     try:
-        item, completion = client.chat.completions.create_with_completion(
-            model=config.GENERATOR_MODEL,
-            temperature=config.GENERATOR_TEMPERATURE,
-            response_model=QAItem,
+        reply, completion = client.chat.completions.create_with_completion(
+            model=model,
+            temperature=temperature,
+            response_model=response_model,
             messages=messages,
             max_retries=config.PARSE_RETRIES,
         )
-        return item, completion, None, tries
+        return reply, completion, None, tries
     except InstructorError as error:
         if not _is_invalid_output(error):
             raise

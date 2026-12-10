@@ -155,8 +155,8 @@ The spec asks for an independent judge (a prompt different from the generator's,
 
 | #   | Adds                                                                                          | Check                                                                              | Status |
 | --- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------ |
-| J1  | `prompts.py`: `judge_v1` template and `build_judge_messages`; `config.py`: delay setting      | The message holds the category and 7 fields only; unknown version refused         |        |
-| J2  | `judge.py`: one judge call that returns `JudgeScores`, with the same failure handling as Step 1 | Fake API: valid, valid after a retry, never valid, API failure; temperature is 0.0 |        |
+| J1  | `prompts.py`: `judge_v1` template and `build_judge_messages`; `config.py`: delay setting      | The message holds the category and 7 fields only; unknown version refused         | Done |
+| J2  | `judge.py`: one judge call that returns `JudgeScores`, with the same failure handling as Step 1 | Fake API: valid, valid after a retry, never valid, API failure; temperature is 0.0 | Done |
 | J3  | `judge_run`: judge the gated items, save each label as it arrives, resume by running again    | Fake API: stop on failure and resume; no item judged twice; other fields untouched |        |
 | J4  | `pipeline.py judge --run NAME --version V [--limit N]`; `show` counts judge labels            | Scripted run; failed batch refused; clean errors                                   |        |
 | J5  | `export-judge-labels`: the labels of one version to `data/<run>/judge_labels_<version>.json`   | Matches the spec's record shape, plus version and model                            |        |

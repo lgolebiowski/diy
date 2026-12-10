@@ -11,6 +11,7 @@ GENERATOR_MODEL = "mistralai/mistral-small-2603"
 JUDGE_MODEL = "google/gemini-3.8-flash"
 GENERATOR_TEMPERATURE = 0.9
 JUDGE_TEMPERATURE = 0.0  # must be lower than the generator's
+JUDGE_DELAY_SECONDS = 0.5  # pause between judge calls, so the API is not hammered
 REQUEST_TIMEOUT_SECONDS = 90
 # Instructor asks again when a reply is invalid: 2 retries = at most 3 tries per item
 PARSE_RETRIES = 2

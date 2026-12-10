@@ -23,10 +23,11 @@ Pipeline that generates synthetic DIY home-repair Q&A items with an LLM, gates t
 - `models.py` — Pydantic models (source of truth for all data shapes)
 - `config.py` — settings (model IDs, temperatures, sizes, paths)
 - `llm.py` — Instructor client for OpenRouter (`python llm.py` makes one real test call)
-- `prompts.py` — generator prompt templates and topics
+- `prompts.py` — generator prompt templates and topics, judge prompt versions
 - `storage.py` — saves and loads trace records (JSON Lines)
 - `gate.py` — Step 2 per-item quality checks (`python gate.py [run]` is a free preview)
 - `labeling.py` — Step 3 human rubric and the six questions
+- `judge.py` — Step 4 LLM judge: scores one item on the six dimensions
 - `generate.py` — Step 1 loop
 - `pipeline.py` — command line (`generate` makes paid calls; `gate`, `label`, `export-labels` and `show` are free)
 - `pipeline.ipynb` — the pipeline notebook
